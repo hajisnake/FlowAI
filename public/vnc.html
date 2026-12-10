@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FlowAI — Remote Browser (VNC)</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
+  <style>
+    :root { --bg:#0b0e14; --panel:#141926; --border:#232a3b; --border2:#2e3750; --text:#e6eaf2; --muted:#8b94a7; --accent:#6366f1; --accent2:#22d3ee; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+    .bar { display:flex; align-items:center; gap:8px; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+    .bar .logo { font-weight:800; margin-right:6px; }
+    .bar .logo span { color:var(--accent2); }
+    input, select { background:#0e1220; border:1px solid var(--border2); color:var(--text); padding:8px 10px; border-radius:8px; font-size:13px; }
+    input:focus { outline:none; border-color:var(--accent); }
+    button { background:#1b2133; border:1px solid var(--border2); color:var(--text); padding:8px 14px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; }
+    button:hover { border-color:var(--accent); }
+    button.primary { background:linear-gradient(135deg,var(--accent),#4f46e5); border-color:transparent; color:#fff; }
+    button.danger { background:#7f1d1d; border-color:#991b1b; }
+    .status { font-size:12px; padding:4px 10px; border-radius:999px; background:#0e1220; border:1px solid var(--border2); color:var(--muted); }
+    .status.ok { color:#4ade80; border-color:#14532d; }
+    .status.err { color:#f87171; border-color:#7f1d1d; }
+    .status.warn { color:#fbbf24; border-color:#78350f; }
+    #stage { flex:1; position:relative; background:#04060a; overflow:hidden; }
+    #screen { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+    #screen canvas { max-width:100%; max-height:100%; }
+    .http-screen { position:absolute; inset:0; display:none; }
+    .http-screen.active { display:block; }
+    .http-screen img.base { width:100%; height:100%; object-fit:contain; }
+    .http-cursor { position:absolute; width:24px; height:24px; pointer-events:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
+    .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:rgba(4,6,10,.86); z-index:5; text-align:center; padding:20px; }
+    .overlay.hidden { display:none; }
+    .overlay .big { font-size:52px; }
+    .overlay h1 { font-size:20px; margin:0; }
+    .overlay p { color:var(--muted); max-width:560px; line-height:1.7; font-size:13.5px; margin:0; }
+    .modes { display:flex; gap:6px; }
+    .modes button.active { background:rgba(99,102,241,.3); border-color:var(--accent); color:#c7d2fe; }
+    #log { max-height:110px; overflow:auto; font-family:ui-monospace,Menlo,monospace; font-size:11px; color:var(--muted); background:#0a0d14; border-top:1px solid var(--border); padding:8px 14px; display:none; white-space:pre-wrap; }
+    #log.active { display:block; }
+    .chk { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
+    a { color:var(--accent2); font-size:12.5px; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div class="logo">🖥️ Flow<span>AI</span> Remote</div>
+    <div class="modes">
+      <button id="mode-ws" class="active" title="Streaming VNC asli lewat WebSocket + noVNC">WebSocket (noVNC)</button>
+      <button id="mode-http" title="Demo screen lewat HTTP — jalan walau WebSocket diblokir">Demo HTTP</button>
+    </div>
+    <input id="host" value="127.0.0.1" style="width:150px" title="Host VNC">
+    <input id="port" value="5901" style="width:74px" title="Port VNC">
+    <input id="password" type="password" placeholder="password (opsional)" style="width:140px" title="Password VNC">
+    <button class="primary" id="btn-connect">▶ Connect</button>
+    <button class="danger" id="btn-disconnect" disabled>■ Disconnect</button>
+    <label class="chk"><input type="checkbox" id="viewonly"> view only</label>
+    <select id="scale"><option value="scale">scale to fit</option><option value="none">1:1</option></select>
+    <span class="status" id="status">● siap</span>
+    <span style="flex:1"></span>
+    <button id="btn-log">📋 log</button>
+    <button id="btn-full">⛶</button>
+    <a href="/#/remote" title="Kembali ke aplikasi">← kembali ke FlowAI</a>
+  </div>
+
+  <div id="stage">
+    <div id="screen"></div>
+    <div class="http-screen" id="http-screen">
+      <img class="base" id="http-img" src="/api/vnc/screen.png" alt="demo desktop">
+      <svg class="http-cursor" id="http-cursor" viewBox="0 0 16 16">
+        <path d="M1 1 L1 13 L4.5 9.5 L7 15 L9.5 14 L7 8.5 L12 8.5 Z" fill="#fff" stroke="#000" stroke-width="1"/>
+      </svg>
+    </div>
+    <div class="overlay" id="overlay">
+      <div class="big">🖥️</div>
+      <h1>Remote Browser — siap tersambung</h1>
+      <p>Streaming layar remote memakai <b>noVNC (CDN)</b> → WebSocket proxy FlowAI → server VNC.
+      Untuk mencoba sekarang, klik <b>▶ Connect</b> dengan target bawaan <code>127.0.0.1:5901</code> (demo desktop FlowAI).</p>
+      <div style="display:flex;gap:10px;margin-top:6px">
+        <button class="primary" id="btn-quick">⚡ Sambungkan ke demo desktop</button>
+      </div>
+      <p style="font-size:12px">Untuk VNC asli: jalankan <code>vncserver</code>/<code>x11vnc</code> di mesin target, lalu isi host:port di atas.
+      Hanya host yang terdaftar di Pengaturan → Remote VNC targets yang diizinkan proxy.</p>
+    </div>
+  </div>
+
+  <div id="log"></div>
+
+  <script type="module">
+    const $ = s => document.querySelector(s);
+    let rfb = null;
+    let mode = 'ws';
+    let httpAnim = null;
+    let wsTimer = null;
+
+    const status = (t, cls) => { const s = $('#status'); s.textContent = t; s.className = 'status ' + (cls || ''); };
+    const log = m => {
+      const el = $('#log');
+      el.classList.add('active');
+      el.textContent += `[${new Date().toLocaleTimeString('id-ID')}] ${m}\n`;
+      el.scrollTop = el.scrollHeight;
+    };
+
+    /* ---------- noVNC (CDN) ---------- */
+    let RFBClass = null;
+    try {
+      const mod = await import('https://cdn.jsdelivr.net/npm/@novnc/novnc@1.4.0/core/rfb.js');
+      RFBClass = mod.default;
+      log('noVNC dimuat dari CDN (jsdelivr)');
+    } catch (e) {
+      log('Gagal memuat noVNC dari CDN: ' + e.message + ' — gunakan mode Demo HTTP');
+      status('● noVNC CDN gagal', 'warn');
+    }
+
+    function wsUrl(host, port) {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${location.host}/vnc/ws?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`;
+    }
+
+    function connect() {
+      if (mode === 'http') { startHttp(); return; }
+      if (!RFBClass) { status('● noVNC tidak tersedia', 'err'); return; }
+      disconnect(true);
+      const host = $('#host').value.trim() || '127.0.0.1';
+      const port = $('#port').value.trim() || '5901';
+      const url = wsUrl(host, port);
+      status('● menghubungkan…', 'warn');
+      log('connect → ' + url);
+      try {
+        rfb = new RFBClass($('#screen'), url, {
+          credentials: $('#password').value ? { password: $('#password').value } : {},
+          wsProtocols: ['binary']
+        });
+      } catch (e) {
+        log('RFB error: ' + e.message);
+        status('● error: ' + e.message, 'err');
+        return;
+      }
+      rfb.scaleViewport = $('#scale').value === 'scale';
+      rfb.resizeSession = false;
+      rfb.viewOnly = $('#viewonly').checked;
+      rfb.focus();
+
+      rfb.addEventListener('connect', () => {
+        status('● tersambung', 'ok');
+        log('connected');
+        $('#overlay').classList.add('hidden');
+        $('#btn-connect').disabled = true;
+        $('#btn-disconnect').disabled = false;
+        clearTimeout(wsTimer);
+      });
+      rfb.addEventListener('disconnect', e => {
+        const reason = (e && e.detail && e.detail.reason) || 'terputus';
+        status('● ' + reason, 'err');
+        log('disconnect: ' + reason);
+        $('#btn-connect').disabled = false;
+        $('#btn-disconnect').disabled = true;
+        rfb = null;
+        clearTimeout(wsTimer);
+        if (/error|failed|closed/i.test(reason)) {
+          log('fallback → mode Demo HTTP (tanpa WebSocket)');
+          setTimeout(() => { if (!rfb) setMode('http'); startHttp(); }, 600);
+        }
+      });
+      rfb.addEventListener('credentialsrequired', () => {
+        status('● butuh password', 'warn');
+        log('credentials required');
+      });
+
+      // kalau tidak ada kabar dalam 6 detik, beralih ke demo HTTP
+      clearTimeout(wsTimer);
+      wsTimer = setTimeout(() => {
+        if (rfb && !$('#screen').querySelector('canvas')) {
+          log('timeout — tidak ada frame, fallback Demo HTTP');
+          setMode('http'); startHttp();
+        }
+      }, 6000);
+    }
+
+    function disconnect(silent) {
+      clearTimeout(wsTimer);
+      if (rfb) {
+        try { rfb.disconnect(); } catch (e) { /* noop */ }
+        rfb = null;
+        $('#screen').innerHTML = '';
+      }
+      $('#btn-connect').disabled = false;
+      $('#btn-disconnect').disabled = true;
+      if (!silent) status('● terputus', '');
+    }
+
+    /* ---------- HTTP fallback (demo screen + kursor animasi) ---------- */
+    function startHttp() {
+      disconnect(true);
+      $('#http-screen').classList.add('active');
+      $('#overlay').classList.add('hidden');
+      $('#btn-connect').disabled = true;
+      $('#btn-disconnect').disabled = false;
+      status('● demo HTTP (tanpa WebSocket)', 'ok');
+      log('mode demo HTTP — layar statis + kursor animasi');
+      const cur = $('#http-cursor');
+      const img = $('#http-img');
+      let last = null;
+      const tick = () => {
+        const w = img.naturalWidth || 1280, h = img.naturalHeight || 800;
+        const t = Date.now();
+        const x = w * 0.5 + Math.cos(t / 1400) * w * 0.28 + Math.sin(t / 470) * 30;
+        const y = h * 0.55 + Math.sin(t / 1700) * h * 0.25 + Math.cos(t / 530) * 20;
+        // posisi dalam ruang layar (object-fit: contain)
+        const rect = img.getBoundingClientRect();
+        const sc = Math.min(rect.width / w, rect.height / h);
+        const ox = (rect.width - w * sc) / 2, oy = (rect.height - h * sc) / 2;
+        cur.style.left = (ox + x * sc) + 'px';
+        cur.style.top = (oy + y * sc) + 'px';
+        last = t;
+        httpAnim = requestAnimationFrame(tick);
+      };
+      cancelAnimationFrame(httpAnim);
+      tick();
+    }
+
+    function stopHttp() {
+      cancelAnimationFrame(httpAnim);
+      $('#http-screen').classList.remove('active');
+      $('#btn-connect').disabled = false;
+      $('#btn-disconnect').disabled = true;
+      status('● siap', '');
+    }
+
+    function setMode(m) {
+      mode = m;
+      $('#mode-ws').classList.toggle('active', m === 'ws');
+      $('#mode-http').classList.toggle('active', m === 'http');
+      if (m === 'ws') stopHttp();
+      log('mode: ' + m);
+    }
+
+    /* ---------- UI wiring ---------- */
+    $('#mode-ws').onclick = () => { setMode('ws'); disconnect(); };
+    $('#mode-http').onclick = () => { setMode('http'); startHttp(); };
+    $('#btn-connect').onclick = connect;
+    $('#btn-disconnect').onclick = () => { mode === 'http' ? stopHttp() : disconnect(); };
+    $('#btn-quick').onclick = () => { $('#host').value = '127.0.0.1'; $('#port').value = '5901'; connect(); };
+    $('#btn-log').onclick = () => $('#log').classList.toggle('active');
+    $('#btn-full').onclick = () => { const el = $('#stage'); if (el.requestFullscreen) el.requestFullscreen(); };
+    $('#viewonly').onchange = e => { if (rfb) rfb.viewOnly = e.target.checked; };
+    $('#scale').onchange = e => { if (rfb) rfb.scaleViewport = e.target.value === 'scale'; };
+    $('#password').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+
+    log('halaman remote browser siap — noVNC CDN + WebSocket proxy FlowAI');
+  </script>
+</body>
+</html>

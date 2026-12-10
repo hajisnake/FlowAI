@@ -1,0 +1,19 @@
+{
+  "name": "flowai",
+  "version": "1.0.0",
+  "description": "FlowAI — Visual AI Agent Builder with multi-channel social publishing, pr.social tasks, REST API and browser VNC",
+  "main": "server/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pngjs": "^7.0.0",
+    "ws": "^8.18.0"
+  }
+}

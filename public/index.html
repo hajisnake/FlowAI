@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FlowAI — Virtual AI Agent &amp; Publisher</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧬</text></svg>">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">🧬</div>
+        <div class="brand-text">
+          <strong>FlowAI</strong>
+          <span>Virtual Agent Studio</span>
+        </div>
+      </div>
+      <nav id="nav">
+        <a href="#/dashboard" data-view="dashboard"><span class="ni">🏠</span> Dashboard</a>
+        <a href="#/flows" data-view="flows"><span class="ni">🧬</span> Agent Flows</a>
+        <a href="#/composer" data-view="composer"><span class="ni">✍️</span> Buat Posting</a>
+        <a href="#/blog" data-view="blog"><span class="ni">📚</span> Blog</a>
+        <a href="#/channels" data-view="channels"><span class="ni">🔌</span> Kanal Sosmed</a>
+        <a href="#/prsocial" data-view="prsocial"><span class="ni">💼</span> pr.social</a>
+        <a href="#/api" data-view="api"><span class="ni">⚡</span> API</a>
+        <a href="#/remote" data-view="remote"><span class="ni">🖥️</span> Remote Browser</a>
+        <a href="#/activity" data-view="activity"><span class="ni">📊</span> Aktivitas</a>
+        <a href="#/settings" data-view="settings"><span class="ni">⚙️</span> Pengaturan</a>
+      </nav>
+      <div class="sidebar-foot">
+        <div id="conn-badge" class="badge">● offline</div>
+        <div class="muted">v1.0.0</div>
+      </div>
+    </aside>
+    <main id="main">
+      <header id="topbar">
+        <button id="sidebar-toggle" title="Menu">☰</button>
+        <h1 id="page-title">Dashboard</h1>
+        <div class="topbar-actions">
+          <span id="ai-badge" class="badge badge-purple" title="Status AI">AI: …</span>
+          <a class="btn btn-sm" href="#/remote">🖥️ Remote</a>
+        </div>
+      </header>
+      <div id="view"><!-- rendered by app.js --></div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/canvas.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
